@@ -48,7 +48,7 @@ def _osc8(uri: str, text: str) -> str:
     return f"\x1b]8;;{uri}\x1b\\{text}\x1b]8;;\x1b\\"
 
 
-def _print_results(res, as_json: bool, links: bool = True):
+def _print_results(res, as_json: bool, links: bool = True, color: bool = True):
     if as_json:
         print(json.dumps(res, indent=2))
         return
@@ -58,8 +58,8 @@ def _print_results(res, as_json: bool, links: bool = True):
     use_links = links and getattr(sys.stdout, "isatty", lambda: False)()
     top = res[0]["score"]
     for r in res:
-        bar = "█" * max(1, round(10 * r["score"] / top)) if top > 0 else ""
-        tag = {"speech": "🗣", "screen": "🔤"}.get(r.get("source"), "👁")
+        bar = ("█" if color else "#") * max(1, round(10 * r["score"] / top)) if top > 0 else ""
+        tag = {"speech": "🗣", "screen": "🔤"}.get(r.get("source"), "👁") if color else ""
         name = os.path.basename(r["video"])
         if use_links:
             video = r["video"]
@@ -67,7 +67,10 @@ def _print_results(res, as_json: bool, links: bool = True):
                 name = _osc8(video, name)
             else:
                 name = _osc8("file://" + pathname2url(os.path.abspath(video)), name)
-        line = f"{r['time']:>8}  {bar:<10}  {tag}  {name}"
+        line = f"{r['time']:>8}  {bar:<10}"
+        if tag:
+            line += f"  {tag}"
+        line += f"  {name}"
         if r.get("text"):
             snippet = r["text"] if len(r["text"]) <= 70 else r["text"][:67] + "..."
             line += f'  "{snippet}"'
@@ -228,9 +231,10 @@ def main(argv=None):
         if a.export:
             ensure_ffmpeg()
         vs = VidSearch.load(a.db)
+        color = not (a.no_color or os.environ.get("NO_COLOR"))
         if a.image:
             res = vs.search_image(a.image, a.k, **options)
-            _print_results(res, a.json, links=not a.no_links)
+            _print_results(res, a.json, links=not a.no_links, color=color)
             _export(res, a.export)
             _write_outputs(res, a)
             if a.html:
@@ -241,7 +245,7 @@ def main(argv=None):
         queries = [a.query] if a.query else iter(lambda: input("query> ").strip(), "")
         for q in queries:
             res = vs.search(q, a.k, mode=a.mode, **options)
-            _print_results(res, a.json, links=not a.no_links)
+            _print_results(res, a.json, links=not a.no_links, color=color)
             _export(res, a.export)
             _write_outputs(res, a)
             if a.html:
